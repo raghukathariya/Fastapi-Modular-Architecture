@@ -4,6 +4,7 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_postgres_session
+from app.core.oracle_database import get_oracle_session
 from app.core.security import decode_access_token
 from app.modules.user.models import User
 from app.modules.user.repositories.interface import UserRepositoryInterface
@@ -16,6 +17,9 @@ from app.modules.role.repositories.interface import RoleRepositoryInterface
 from app.modules.role.repositories.postgres_role_repository import PostgresRoleRepository
 from app.modules.role.service import RoleService
 from app.modules.auth.service import AuthService
+from app.modules.post.repositories.interface import PostRepositoryInterface
+from app.modules.post.repositories.oracle_post_repository import OraclePostRepository
+from app.modules.post.service import PostService
 
 
 # Token-based auth: use "Authorization: Bearer <token>" header
@@ -43,6 +47,13 @@ async def get_role_repository(
     return PostgresRoleRepository(session)
 
 
+async def get_post_repository(
+    session: Annotated[AsyncSession, Depends(get_oracle_session)],
+) -> PostRepositoryInterface:
+    """Provide PostRepository implementation (Oracle)."""
+    return OraclePostRepository(session)
+
+
 # --- Service dependencies ---
 
 async def get_user_service(
@@ -64,6 +75,13 @@ async def get_role_service(
 ) -> RoleService:
     """Provide RoleService with repository injected."""
     return RoleService(repository=repo)
+
+
+async def get_post_service(
+    repo: Annotated[PostRepositoryInterface, Depends(get_post_repository)],
+) -> PostService:
+    """Provide PostService with repository injected."""
+    return PostService(repository=repo)
 
 
 async def get_auth_service(

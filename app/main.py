@@ -18,6 +18,7 @@ from sqlalchemy import text
 from motor.motor_asyncio import AsyncIOMotorClient
 
 from app.core.database import init_postgres, engine
+from app.core.oracle_database import init_oracle, oracle_engine
 from app.core.mongodb import init_mongodb
 from app.core.seed import seed_admin_user
 from app.core.openapi import create_openapi, TAG_METADATA
@@ -26,10 +27,12 @@ from app.core.rate_limit import limiter
 # Import models so they're registered with SQLAlchemy Base
 from app.modules.permission.models import Permission  # noqa: F401
 from app.modules.role.models import Role  # noqa: F401
+from app.modules.post.models import Post  # noqa: F401
 from app.modules.auth.router import router as auth_router
 from app.modules.user.router import router as user_router
 from app.modules.permission.router import router as permission_router
 from app.modules.role.router import router as role_router
+from app.modules.post.router import router as post_router
 from app.modules.common.router import router as upload_router
 from app.modules.site.router import router as site_router
 
@@ -42,6 +45,7 @@ async def lifespan(app: FastAPI, skip_db_init: bool = False):
     logger.info("Starting application", extra={"env": settings.env})
     if not skip_db_init:
         await init_postgres()
+        await init_oracle()
         await init_mongodb()
         await seed_admin_user()
         logger.info("Databases initialized")
@@ -61,7 +65,7 @@ def create_app(skip_db_init: bool = False) -> FastAPI:
         openapi_url=None if (settings.disable_docs_in_production and settings.is_production) else "/openapi.json",
         description="""
 ## Overview
-Auth, User, Permission, and Role management API with PostgreSQL and MongoDB.
+Auth, User, Permission, Role, and Post management API with PostgreSQL, MongoDB, and Oracle.
 
 ## Authentication
 - **Public**: `POST /api/auth/login`, `register`, `forgot-password`, `reset-password`
@@ -121,6 +125,7 @@ Auth, User, Permission, and Role management API with PostgreSQL and MongoDB.
     app.include_router(user_router, prefix=prefix)
     app.include_router(permission_router, prefix=prefix)
     app.include_router(role_router, prefix=prefix)
+    app.include_router(post_router, prefix=prefix)
     app.include_router(upload_router, prefix=prefix)
     app.include_router(site_router)
 
@@ -140,11 +145,12 @@ Auth, User, Permission, and Role management API with PostgreSQL and MongoDB.
     @app.get(
         "/health/db",
         summary="Database health check",
-        description="Verify PostgreSQL and MongoDB connectivity.",
+        description="Verify PostgreSQL, Oracle, and MongoDB connectivity.",
     )
     async def health_db():
         """Check database connections. Returns 200 if both OK, 503 if any fail."""
         postgres_ok = False
+        oracle_ok = False
         mongodb_ok = False
         try:
             async with engine.connect() as conn:
@@ -153,17 +159,24 @@ Auth, User, Permission, and Role management API with PostgreSQL and MongoDB.
         except Exception as e:
             logger.warning("PostgreSQL health check failed", extra={"error": str(e)})
         try:
+            async with oracle_engine.connect() as conn:
+                await conn.execute(text("SELECT 1 FROM DUAL"))
+            oracle_ok = True
+        except Exception as e:
+            logger.warning("Oracle health check failed", extra={"error": str(e)})
+        try:
             client = AsyncIOMotorClient(settings.mongodb_url)
             await client.admin.command("ping")
             mongodb_ok = True
         except Exception as e:
             logger.warning("MongoDB health check failed", extra={"error": str(e)})
-        status = "ok" if (postgres_ok and mongodb_ok) else "degraded"
+        status = "ok" if (postgres_ok and oracle_ok and mongodb_ok) else "degraded"
         return JSONResponse(
-            status_code=200 if postgres_ok and mongodb_ok else 503,
+            status_code=200 if postgres_ok and oracle_ok and mongodb_ok else 503,
             content={
                 "status": status,
                 "postgres": "ok" if postgres_ok else "error",
+                "oracle": "ok" if oracle_ok else "error",
                 "mongodb": "ok" if mongodb_ok else "error",
             },
         )

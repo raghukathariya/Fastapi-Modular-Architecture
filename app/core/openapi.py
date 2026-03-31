@@ -27,6 +27,10 @@ TAG_METADATA = [
         "description": "Role management. All endpoints require Bearer token.",
     },
     {
+        "name": "posts",
+        "description": "Post management on Oracle database. All endpoints require Bearer token.",
+    },
+    {
         "name": "uploads",
         "description": "Centralized file upload. Single or multiple. Returns upload_id to store in entity fields.",
     },

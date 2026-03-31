@@ -27,6 +27,10 @@ htmlcov/
 .tox/
 .nox/
 
+# Linting / type-checking caches
+.ruff_cache/
+.mypy_cache/
+
 # IDE
 .idea/
 .vscode/

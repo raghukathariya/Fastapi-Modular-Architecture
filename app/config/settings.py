@@ -46,6 +46,14 @@ class Settings(BaseSettings):
     mongodb_db: str = "fastapi_db"
     mongodb_uri: str | None = None
 
+    # Oracle
+    oracle_host: str = "localhost"
+    oracle_port: int = 1521
+    oracle_user: str = "system"
+    oracle_password: str = "oracle"
+    oracle_service_name: str = "XEPDB1"
+    oracle_uri: str | None = None
+
     # File upload
     upload_dir: str = "assets/uploads"
     upload_max_size_mb: float = 10.0
@@ -106,6 +114,15 @@ class Settings(BaseSettings):
                 f"@{self.mongodb_host}:{self.mongodb_port}/{self.mongodb_db}"
             )
         return f"mongodb://{self.mongodb_host}:{self.mongodb_port}/{self.mongodb_db}"
+
+    @property
+    def oracle_url(self) -> str:
+        if self.oracle_uri:
+            return self.oracle_uri.replace("oracle://", "oracle+oracledb://", 1)
+        return (
+            f"oracle+oracledb://{self.oracle_user}:{self.oracle_password}"
+            f"@{self.oracle_host}:{self.oracle_port}/?service_name={self.oracle_service_name}"
+        )
 
 
 @lru_cache

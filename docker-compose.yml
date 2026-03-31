@@ -17,10 +17,16 @@ services:
       POSTGRES_URI: postgresql://postgres:postgres@postgres:5432/fastapi_db
       MONGODB_HOST: mongodb
       MONGODB_PORT: 27017
-      # Internal ports: postgres=5432, mongodb=27017 (container network)
+      ORACLE_HOST: oracle
+      ORACLE_PORT: 1521
+      ORACLE_USER: system
+      ORACLE_PASSWORD: oracle
+      ORACLE_SERVICE_NAME: FREEPDB1
+      # Internal ports: postgres=5432, mongodb=27017, oracle=1521 (container network)
       MONGODB_DB: fastapi_db
       # Override .env MONGODB_URI: local mongo has no auth
       MONGODB_URI: mongodb://mongodb:27017/fastapi_db
+      ORACLE_URI: oracle://system:oracle@oracle:1521/?service_name=FREEPDB1
       # Override with POSTGRES_URI/MONGODB_URI in .env for shared DBs
       JWT_SECRET_KEY: change-this-secret-in-production
       JWT_ALGORITHM: HS256
@@ -30,6 +36,8 @@ services:
         condition: service_healthy
       mongodb:
         condition: service_healthy
+      oracle:
+        condition: service_started
 
   postgres:
     image: postgres:16-alpine
@@ -59,6 +67,16 @@ services:
       timeout: 5s
       retries: 5
 
+  oracle:
+    image: gvenzl/oracle-free:23-slim
+    environment:
+      ORACLE_PASSWORD: oracle
+    ports:
+      - "1522:1521"
+    volumes:
+      - oracle_data:/opt/oracle/oradata
+
 volumes:
   postgres_data:
   mongodb_data:
+  oracle_data:
