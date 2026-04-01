@@ -1,8 +1,8 @@
 """Auth API routes - HTTP layer only (Single Responsibility)."""
 from typing import Annotated
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Response
 from app.modules.user.models import User
-from app.core.dependencies import get_authenticated_user, get_auth_service
+from app.core.dependencies import get_authenticated_user, get_auth_service, COOKIE_NAME
 from app.core.rate_limit import limiter
 from app.config import settings
 from app.modules.auth.service import AuthService
@@ -14,6 +14,8 @@ from app.modules.auth.schemas import (
     TokenResponse,
     MessageResponse,
 )
+
+COOKIE_MAX_AGE = 60 * 60 * 24  # 24 hours
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -31,10 +33,23 @@ _auth_limit = settings.rate_limit_auth if settings.rate_limit_enabled else "1000
 @limiter.limit(_auth_limit)
 async def login(
     request: Request,
+    response: Response,
     payload: LoginRequest,
     auth_service: Annotated[AuthService, Depends(get_auth_service)],
 ):
-    return await auth_service.login(payload.email, payload.password)
+    result = await auth_service.login(payload.email, payload.password)
+
+    # Set auth cookie for cookie-based sessions
+    response.set_cookie(
+        key=COOKIE_NAME,
+        value=result["access_token"],
+        max_age=COOKIE_MAX_AGE,
+        httponly=True,
+        secure=settings.env != "development",
+        samesite="lax",
+        path="/",
+    )
+    return TokenResponse(**result)
 
 
 @router.post(
@@ -91,8 +106,12 @@ async def reset_password(
     "/logout",
     response_model=MessageResponse,
     summary="Logout",
-    description="Logout current user. Requires valid Bearer token.",
+    description="Logout current user. Clears auth cookie.",
     responses={401: {"description": "Missing or invalid token"}},
 )
-async def logout(_: Annotated[User, Depends(get_authenticated_user)]):
+async def logout(
+    _: Annotated[User, Depends(get_authenticated_user)],
+    response: Response,
+):
+    response.delete_cookie(key=COOKIE_NAME, path="/")
     return MessageResponse(message="Logged out successfully")

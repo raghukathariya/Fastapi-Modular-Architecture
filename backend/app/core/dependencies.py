@@ -1,6 +1,6 @@
 """FastAPI dependencies and DI wiring (Dependency Inversion)."""
 from typing import Annotated
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_postgres_session
@@ -24,6 +24,8 @@ from app.modules.post.service import PostService
 
 # Token-based auth: use "Authorization: Bearer <token>" header
 security = HTTPBearer(auto_error=False)
+
+COOKIE_NAME = "auth_token"
 
 
 # --- Repository dependencies ---
@@ -93,19 +95,32 @@ async def get_auth_service(
 
 # --- Auth dependencies ---
 
+def _get_token_from_request(request: Request) -> str | None:
+    """Extract token from Authorization header or auth_token cookie."""
+    # Try Authorization header first
+    auth_header = request.headers.get("Authorization")
+    if auth_header and auth_header.startswith("Bearer "):
+        return auth_header[7:]
+    # Fall back to cookie
+    return request.cookies.get(COOKIE_NAME)
+
+
 async def get_authenticated_user(
+    request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
     user_service: Annotated[UserService, Depends(get_user_service)],
 ) -> User:
-    """Validate Bearer token and return authenticated user."""
-    if not credentials:
+    """Validate Bearer token or cookie and return authenticated user."""
+    token = _get_token_from_request(request)
+
+    if not token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Not authenticated",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    payload = decode_access_token(credentials.credentials)
+    payload = decode_access_token(token)
     if not payload:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
